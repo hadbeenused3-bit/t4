@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>門店每日營收報表填寫</title>
+  <!-- 引入自動生成圖片的輕量程式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f6f9;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      width: 100%;
+      max-width: 600px;
+    }
+    h2 { margin-top: 0; color: #333; text-align: center; }
+    .header-group {
+      background-color: #eef2f7;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; color: #555; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #007bff; }
+    textarea { resize: vertical; min-height: 60px; }
+    
+    .day-block {
+      background: #fafafa;
+      border: 1px solid #e0e0e0;
+      border-left: 5px solid #007bff;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .day-title {
+      font-weight: bold;
+      color: #007bff;
+      margin-bottom: 12px;
+      font-size: 18px;
+    }
+    .total-box {
+      background-color: #e9ecef;
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .total-amount { font-size: 18px; font-weight: bold; color: #28a745; }
+    
+    button {
+      width: 100%;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      padding: 14px;
+      border-radius: 6px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover { background-color: #0056b3; }
+    
+    /* 產出的 Excel 視覺表格區域 */
+    .result-container {
+      margin-top: 25px;
+      padding-top: 20px;
+      border-top: 2px dashed #007bff;
+      display: none;
+    }
+    
+    /* Excel 擬真表格樣式 */
+    .excel-table-wrapper {
+      background: #ffffff;
+      padding: 15px;
+      border: 1px solid #d0d0d0;
+      border-radius: 6px;
+      overflow-x: auto;
+    }
+    .excel-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: center;
+      background: white;
+    }
+    .excel-table th, .excel-table td {
+      border: 1px solid #c0c0c0;
+      padding: 10px 8px;
+      white-space: nowrap;
+    }
+    .excel-table th {
+      background-color: #f2f2f2;
+      color: #333;
+      font-weight: bold;
+    }
+    .excel-table .store-header {
+      background-color: #217346; /* Excel 綠 */
+      color: white;
+      font-weight: bold;
+      text-align: left;
+    }
+    .excel-table .grand-total-row {
+      background-color: #e2efda;
+      font-weight: bold;
+      color: #375623;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+    }
+    .copy-img-btn { background-color: #28a745; }
+    .copy-img-btn:hover { background-color: #218838; }
+    .copy-text-btn { background-color: #6c757d; }
+    .copy-text-btn:hover { background-color: #5a6268; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>每日營收填報系統</h2>
+  <form id="revenueForm">
+    
+    <!-- 基本設定區 -->
+    <div class="header-group">
+      <div class="form-group">
+        <label for="store">門店</label>
+        <select id="store" required>
+          <option value="">-- 請選擇門店 --</option>
+          <option value="淡水中正">淡水中正</option>
+          <option value="九份A店">九份A店</option>
+          <option value="南庄1店">南庄1店</option>
+          <option value="南庄2店">南庄2店</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="daysCount">填報天數</label>
+        <select id="daysCount">
+          <option value="1" selected>1 天</option>
+          <option value="2">2 天</option>
+          <option value="3">3 天</option>
+          <option value="4">4 天</option>
+          <option value="5">5 天</option>
+          <option value="6">6 天</option>
+          <option value="7">7 天</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 動態產生多天欄位容器 -->
+    <div id="daysContainer"></div>
+
+    <button type="submit" id="submitBtn">產生 Excel 表報與試算表存檔</button>
+  </form>
+
+  <!-- 產出的 Excel 表格與按鈕區塊 -->
+  <div id="resultContainer" class="result-container">
+    <label style="font-weight: bold; color: #333; margin-bottom: 10px; display: block;">整理完成的 Excel 報表：</label>
+    
+    <!-- 可截圖的 Excel 表格 DOM -->
+    <div id="excelWrapper" class="excel-table-wrapper">
+      <table class="excel-table">
+        <thead>
+          <tr>
+            <th id="storeCell" colspan="7" class="store-header">門店：-</th>
+          </tr>
+          <tr>
+            <th>日期</th>
+            <th>現金營收</th>
+            <th>LINE Pay</th>
+            <th>全支付</th>
+            <th>當日總收入</th>
+            <th>支出金額</th>
+            <th>備註</th>
+          </tr>
+        </thead>
+        <tbody id="excelTbody">
+          <!-- 資料動態生成 -->
+        </tbody>
+        <tfoot id="excelTfoot">
+          <!-- 累計總額 -->
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="btn-group">
+      <button type="button" id="copyImgBtn" class="copy-img-btn">複製圖片 (發送至 LINE)</button>
+      <button type="button" id="copyExcelTextBtn" class="copy-text-btn">複製 Excel 貼上格式</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 若有設定 GAS 網址可填入，若無則留空 ""
+  const GAS_URL = "https://script.google.com/macros/s/你的網址/exec";
+
+  const daysSelect = document.getElementById('daysCount');
+  const daysContainer = document.getElementById('daysContainer');
+  const resultContainer = document.getElementById('resultContainer');
+
+  // 動態渲染天數表單
+  function renderDayBlocks() {
+    const count = parseInt(daysSelect.value) || 1;
+    daysContainer.innerHTML = '';
+
+    const today = new Date();
+
+    for (let i = 0; i < count; i++) {
+      const d = new Date(today);
+      d.setDate(d.getDate() + i);
+      const dateStr = d.toISOString().split('T')[0];
+
+      const block = document.createElement('div');
+      block.className = 'day-block';
+      block.innerHTML = `
+        <div class="day-title">第 ${i + 1} 天資料</div>
+        
+        <div class="form-group">
+          <label>日期</label>
+          <input type="date" class="item-date" value="${dateStr}" required>
+        </div>
+
+        <div class="form-group">
+          <label>現金營收</label>
+          <input type="number" min="0" value="0" class="calc-input item-cash" onfocus="this.select()">
+        </div>
+
+        <div class="form-group">
+          <label>LINE Pay</label>
+          <input type="number" min="0" value="0" class="calc-input item-linepay" onfocus="this.select()">
+        </div>
+
+        <div class="form-group">
+          <label>全支付</label>
+          <input type="number" min="0" value="0" class="calc-input item-pxpay" onfocus="this.select()">
+        </div>
+
+        <div class="form-group">
+          <label>支出金額</label>
+          <input type="number" min="0" value="0" class="item-expense" onfocus="this.select()">
+        </div>
+
+        <div class="form-group">
+          <label>備註</label>
+          <textarea class="item-note" placeholder="無特殊備註可留空"></textarea>
+        </div>
+
+        <div class="total-box">
+          <span>當天總收入：</span>
+          <span class="total-amount item-total">$0</span>
+        </div>
+      `;
+
+      daysContainer.appendChild(block);
+    }
+
+    bindCalcEvents();
+  }
+
+  // 綁定即時加總事件
+  function bindCalcEvents() {
+    const blocks = document.querySelectorAll('.day-block');
+    blocks.forEach(block => {
+      const inputs = block.querySelectorAll('.calc-input');
+      const totalDisplay = block.querySelector('.item-total');
+
+      const calculate = () => {
+        const cash = parseFloat(block.querySelector('.item-cash').value) || 0;
+        const linepay = parseFloat(block.querySelector('.item-linepay').value) || 0;
+        const pxpay = parseFloat(block.querySelector('.item-pxpay').value) || 0;
+        const total = cash + linepay + pxpay;
+        totalDisplay.textContent = `$${total.toLocaleString()}`;
+      };
+
+      inputs.forEach(input => {
+        input.addEventListener('input', calculate);
+        input.addEventListener('keyup', calculate);
+        input.addEventListener('change', calculate);
+      });
+    });
+  }
+
+  daysSelect.addEventListener('change', renderDayBlocks);
+  renderDayBlocks();
+
+  let rawExcelText = ""; // 供貼到真正的 Excel 用
+
+  // 表單送出處理
+  document.getElementById('revenueForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const store = document.getElementById('store').value;
+    if (!store) {
+      alert("請選擇門店！");
+      return;
+    }
+
+    const blocks = document.querySelectorAll('.day-block');
+    const records = [];
+    const tbody = document.getElementById('excelTbody');
+    const tfoot = document.getElementById('excelTfoot');
+    
+    tbody.innerHTML = '';
+    tfoot.innerHTML = '';
+    document.getElementById('storeCell').textContent = `門店：${store}`;
+
+    let grandTotal = 0;
+    rawExcelText = `門店：${store}\n日期\t現金營收\tLINE Pay\t全支付\t當日總收入\t支出金額\t備註\n`;
+
+    blocks.forEach((block) => {
+      const date = block.querySelector('.item-date').value;
+      const cash = Number(block.querySelector('.item-cash').value) || 0;
+      const linepay = Number(block.querySelector('.item-linepay').value) || 0;
+      const pxpay = Number(block.querySelector('.item-pxpay').value) || 0;
+      const expense = Number(block.querySelector('.item-expense').value) || 0;
+      const note = block.querySelector('.item-note').value || "無";
+      const total = cash + linepay + pxpay;
+
+      grandTotal += total;
+      records.push({ date, cash, linepay, pxpay, expense, note });
+
+      // 建立 HTML 表格行 (用於畫面顯示與截圖)
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${date}</td>
+        <td>$${cash.toLocaleString()}</td>
+        <td>$${linepay.toLocaleString()}</td>
+        <td>$${pxpay.toLocaleString()}</td>
+        <td style="font-weight: bold; color: #28a745;">$${total.toLocaleString()}</td>
+        <td>$${expense.toLocaleString()}</td>
+        <td>${note}</td>
+      `;
+      tbody.appendChild(tr);
+
+      // 組合純 TSV 文字 (可直接貼入真正的 Excel 儲存格)
+      rawExcelText += `${date}\t${cash}\t${linepay}\t${pxpay}\t${total}\t${expense}\t${note}\n`;
+    });
+
+    // 累計列
+    if (blocks.length > 1) {
+      const footTr = document.createElement('tr');
+      footTr.className = 'grand-total-row';
+      footTr.innerHTML = `
+        <td colspan="4" style="text-align: right;">所有天數總收入累計：</td>
+        <td colspan="3" style="text-align: left; font-size: 16px;">$${grandTotal.toLocaleString()}</td>
+      `;
+      tfoot.appendChild(footTr);
+      rawExcelText += `所有天數總收入累計：\t\t\t\t$${grandTotal.toLocaleString()}\n`;
+    }
+
+    resultContainer.style.display = 'block';
+    resultContainer.scrollIntoView({ behavior: 'smooth' });
+
+    // 同步傳給 Google 試算表存檔（若有設定 GAS_URL）
+    if (GAS_URL && !GAS_URL.includes("你的網址")) {
+      fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ store: store, records: records })
+      }).catch(err => console.log("試算表同步備份失敗:", err));
+    }
+  });
+
+  // 一鍵將 Excel 表格轉為圖片並複製到剪貼簿
+  document.getElementById('copyImgBtn').addEventListener('click', function() {
+    const target = document.getElementById('excelWrapper');
+    const btn = this;
+    btn.textContent = "圖片生成中...";
+    btn.disabled = true;
+
+    html2canvas(target, { scale: 2 }).then(canvas => {
+      canvas.toBlob(blob => {
+        try {
+          // 使用現代 Clipboard API 複製圖片
+          const item = new ClipboardItem({ "image/png": blob });
+          navigator.clipboard.write([item]).then(() => {
+            alert("✅ 報表圖片已成功複製！您可以直接在 LINE 中按下「貼上」發送圖片。");
+          });
+        } catch (err) {
+          // 若手機不支援直複製 Blob 圖片，提供下載功能
+          const link = document.createElement('a');
+          link.download = '營收報表.png';
+          link.href = canvas.toDataURL();
+          link.click();
+          alert("✅ 已為您下載報表圖片！可以直接將圖片發送到 LINE。");
+        }
+      });
+    }).finally(() => {
+      btn.textContent = "複製圖片 (發送至 LINE)";
+      btn.disabled = false;
+    });
+  });
+
+  // 複製 Tab 分隔格式（貼入真正 Excel 用）
+  document.getElementById('copyExcelTextBtn').addEventListener('click', function() {
+    navigator.clipboard.writeText(rawExcelText).then(() => {
+      alert("✅ 已複製 Excel 格式文字！可以直接貼到電腦的 Excel / Google 試算表中，會自動對齊欄位。");
+    });
+  });
+</script>
+
+</body>
+</html>
